@@ -1,0 +1,806 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "narla-drafter/drawing-plan/0.3",
+  "title": "Folio drawing plan",
+  "description": "What the executor draws. Paper units are mm from the top left of the sheet; model points are mm in SketchUp world coordinates and are projected through a page view. Every object rejects unknown fields. Dimension values are always measured by LayOut from the model points; a plan cannot type a dimension value.",
+  "type": "object",
+  "required": [
+    "version",
+    "model",
+    "sheet",
+    "pages"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "p2": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "p3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,80}$",
+      "maxLength": 80
+    },
+    "scale": {
+      "type": "string",
+      "pattern": "^1:[1-9][0-9]{0,5}$",
+      "maxLength": 8,
+      "description": "1:N with N an integer of at least 1"
+    },
+    "view_index": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Index into this page's views"
+    },
+    "anchor": {
+      "type": "object",
+      "required": [
+        "view",
+        "point_mm"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "view": {
+          "$ref": "#/$defs/view_index"
+        },
+        "point_mm": {
+          "$ref": "#/$defs/p3"
+        }
+      }
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "decor",
+        "plants",
+        "people",
+        "loose_furniture",
+        "appliances",
+        "small_appliances"
+      ],
+      "maxLength": 20
+    },
+    "visibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What is hidden on the drawings. Applied only in the working copy, per scene. With no visibility block at all the set hides decor, plants and people (construction default). A page block replaces the set's category list for that page; tags and names add to the set's.",
+      "properties": {
+        "hide": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/category"
+          },
+          "maxItems": 6,
+          "description": "Categories to hide; [] shows everything"
+        },
+        "hide_tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "maxItems": 50,
+          "description": "Tag names, exact"
+        },
+        "hide_names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120,
+            "pattern": "^[^*\\x00-\\x1F][^\\x00-\\x1F]{0,119}$",
+            "minLength": 1,
+            "description": "An entity or definition name; a trailing * matches a prefix. \"*\" alone and the empty string are refused."
+          },
+          "maxItems": 100,
+          "description": "Component or group names (instance or definition), exact, case-insensitive; a trailing * matches a prefix"
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "In words, what this hides and why"
+        },
+        "requested": {
+          "$ref": "#/$defs/requested"
+        }
+      }
+    },
+    "request_item": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "pattern": "^[^\\x00-\\x1F]{1,120}$",
+      "description": "One of the categories doors, windows, furniture, sanitary, appliances, decor, people, plants, ceiling; or a tag name; or a group or component name from the model summary (a trailing * matches a prefix). Anything else stops the build with a plain message."
+    },
+    "requested": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Only what the designer asked for in words (\"show doors and windows\", \"hide the bed\"); never added on the planner's own initiative. Applied in the working copy after Folio's own hides: a requested show wins over the model's saved hidden state and over Folio's rules for exactly the items listed. Set, page and view lists are joined for each view.",
+      "properties": {
+        "show": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/request_item"
+          },
+          "maxItems": 50
+        },
+        "hide": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/request_item"
+          },
+          "maxItems": 50
+        }
+      }
+    }
+  },
+  "properties": {
+    "version": {
+      "type": "string",
+      "enum": [
+        "0.2",
+        "0.3",
+        "0.4"
+      ],
+      "maxLength": 8
+    },
+    "model": {
+      "type": "string",
+      "description": "Source .skp, absolute or relative to the plan file. Read only: the executor copies it and draws from the copy.",
+      "maxLength": 1024,
+      "pattern": "\\.[sS][kK][pP]$"
+    },
+    "working_copy": {
+      "type": "object",
+      "description": "Additions made in the working copy only (never in the source).",
+      "additionalProperties": false,
+      "properties": {
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "point_mm",
+              "normal"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "point_mm": {
+                "$ref": "#/$defs/p3"
+              },
+              "normal": {
+                "$ref": "#/$defs/p3"
+              }
+            }
+          },
+          "maxItems": 32
+        },
+        "scenes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false,
+            "description": "New scene in the working copy. Either from_scene (camera, hidden tags, hidden objects and style of that scene, cut by section; section required) or view (an orthographic camera looking along an axis at target_mm, default the model centre; section optional; visibility from visibility_from, else the model's own). Exactly one of from_scene and view.",
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/name"
+              },
+              "from_scene": {
+                "$ref": "#/$defs/name"
+              },
+              "section": {
+                "$ref": "#/$defs/name"
+              },
+              "view": {
+                "type": "string",
+                "enum": [
+                  "top",
+                  "front",
+                  "back",
+                  "left",
+                  "right"
+                ],
+                "maxLength": 8,
+                "description": "top looks down (-Z); front stands at -Y looking +Y; back stands at +Y looking -Y; left stands at -X looking +X; right stands at +X looking -X"
+              },
+              "target_mm": {
+                "$ref": "#/$defs/p3",
+                "description": "Point the camera looks at, world mm; the view is centred on it"
+              },
+              "visibility_from": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^[^\\n\\r]{1,200}$",
+                "description": "Only with view: an existing model scene whose hidden tags, hidden objects and style the new scene takes, exactly as that scene shows the model. Without it the new scene shows what the model shows (its own hidden objects stay hidden). Folio's hides only add to it."
+              }
+            }
+          },
+          "maxItems": 64
+        }
+      }
+    },
+    "sheet": {
+      "type": "object",
+      "required": [
+        "width_mm",
+        "height_mm"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "width_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height_mm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "pages": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "title_block",
+          "views"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "scale": {
+            "$ref": "#/$defs/scale"
+          },
+          "title_block": {
+            "type": "object",
+            "required": [
+              "project",
+              "sheet_number",
+              "title",
+              "date",
+              "revision",
+              "drawn_by"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "project": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "sheet_number": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "date": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "revision": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "drawn_by": {
+                "type": "string",
+                "maxLength": 200,
+                "description": "Not printed: the Drawn field carries the studio name from the Folio window, or stays blank. Give an empty string."
+              },
+              "checked": {
+                "type": "string",
+                "maxLength": 200
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "DRAFT",
+                  "FOR REVIEW",
+                  "FOR PRICING",
+                  "FOR CONSTRUCTION"
+                ],
+                "maxLength": 20
+              }
+            }
+          },
+          "views": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "scene",
+                "rect_mm",
+                "scale"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "scene": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "rect_mm": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 4,
+                  "maxItems": 4,
+                  "description": "x, y, width, height on the sheet"
+                },
+                "scale": {
+                  "$ref": "#/$defs/scale",
+                  "description": "Requested scale. The executor starts from it and steps within the scales the view kind allows; a view of a client scene that does not fit a sheet alone at the kind's largest scale, with no fixed_scale and no region_mm, is drawn at the next standard scale of the profile that fits, reported. No view is ever drawn past the drawing window."
+                },
+                "render_mode": {
+                  "type": "string",
+                  "enum": [
+                    "vector",
+                    "raster",
+                    "hybrid"
+                  ],
+                  "maxLength": 32
+                },
+                "fixed_scale": {
+                  "type": "boolean",
+                  "description": "The request named this scale: the view takes this scale only; if it does not fit, it is not drawn and the sheet is blocking, the preflight naming the size needed and the size available"
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 120,
+                  "description": "View title printed under the view"
+                },
+                "region_mm": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/p3"
+                  },
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Optional part of the model to fit (min and max corner, world mm); default the whole visible model. Use it for long runs and large rooms: a region is drawn at its kind's scales only and is blocking if it does not fit, never drawn past the window"
+                },
+                "model_style": {
+                  "type": "string",
+                  "enum": [
+                    "hidden_line",
+                    "monochrome",
+                    "shaded",
+                    "textured"
+                  ],
+                  "maxLength": 16,
+                  "description": "Overrides the profile's render mode for this view's scene"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "key_plan",
+                    "plan",
+                    "joinery_plan",
+                    "elevation_joinery",
+                    "elevation_plain",
+                    "section",
+                    "cabinet_section",
+                    "detail"
+                  ],
+                  "maxLength": 20,
+                  "description": "What the view is (0.4). Decides the scales it may take (profile drafting.view_scales), its dimension rules and its sheet. Inferred from the scene when absent. A section or cabinet_section is one view from floor to ceiling, never split into lower and upper views (1:20 where 1:10 does not fit). A detail is one junction, a region_mm of at most about 400 x 400 mm across its look direction, with its own dimensions."
+                },
+                "visibility": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "Per view: what the designer asked to show or hide on this view only.",
+                  "properties": {
+                    "requested": {
+                      "$ref": "#/$defs/requested"
+                    }
+                  }
+                }
+              }
+            },
+            "maxItems": 12
+          },
+          "dimensions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "view",
+                "points_mm",
+                "offset_mm"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "view": {
+                  "$ref": "#/$defs/view_index"
+                },
+                "points_mm": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "$ref": "#/$defs/p3"
+                  },
+                  "maxItems": 200
+                },
+                "offset_mm": {
+                  "$ref": "#/$defs/p2"
+                },
+                "text_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "Dimension text height; default 2.5"
+                },
+                "expected": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "description": "Values the chain should read, one per segment, for the executor's own check",
+                  "maxItems": 200
+                }
+              }
+            },
+            "maxItems": 500
+          },
+          "lines": {
+            "type": "array",
+            "description": "Outlines, cutout loops, centre lines and plain lines. Points are model points through a view, or paper points.",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "outline",
+                    "cutout",
+                    "centre_line",
+                    "cut_line",
+                    "line"
+                  ],
+                  "maxLength": 32
+                },
+                "view": {
+                  "$ref": "#/$defs/view_index"
+                },
+                "points_mm": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "$ref": "#/$defs/p3"
+                  },
+                  "maxItems": 2000
+                },
+                "paper_mm": {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": {
+                    "$ref": "#/$defs/p2"
+                  },
+                  "maxItems": 2000
+                },
+                "closed": {
+                  "type": "boolean"
+                },
+                "pattern": {
+                  "type": "string",
+                  "enum": [
+                    "solid",
+                    "dash",
+                    "center",
+                    "dash_dot",
+                    "dot"
+                  ],
+                  "maxLength": 32
+                },
+                "width_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "extend_mm": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Paper extension past both ends (centre lines)"
+                }
+              }
+            },
+            "maxItems": 2000
+          },
+          "swings": {
+            "type": "array",
+            "description": "Opening marks. elevation: dashed V, apex on the hinge side; drawer: chevron; plan: leaf line and arc.",
+            "items": {
+              "type": "object",
+              "required": [
+                "kind",
+                "view"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "elevation",
+                    "drawer",
+                    "plan"
+                  ],
+                  "maxLength": 32
+                },
+                "view": {
+                  "$ref": "#/$defs/view_index"
+                },
+                "corners_mm": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": {
+                    "$ref": "#/$defs/p3"
+                  },
+                  "description": "elevation and drawer: opposite corners of the front"
+                },
+                "hinge": {
+                  "type": "string",
+                  "enum": [
+                    "left",
+                    "right"
+                  ],
+                  "description": "elevation: hinge side as seen on the sheet",
+                  "maxLength": 32
+                },
+                "hinge_mm": {
+                  "$ref": "#/$defs/p3"
+                },
+                "leaf_end_mm": {
+                  "$ref": "#/$defs/p3",
+                  "description": "plan: free end of the closed leaf"
+                },
+                "open_deg": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 180
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "cw",
+                    "ccw"
+                  ],
+                  "description": "plan: opening direction on the sheet",
+                  "maxLength": 32
+                }
+              }
+            },
+            "maxItems": 500
+          },
+          "markers": {
+            "type": "array",
+            "description": "Section and elevation markers: arrow, number and reference sheet.",
+            "items": {
+              "type": "object",
+              "required": [
+                "type",
+                "label",
+                "ref",
+                "direction_deg"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "section",
+                    "elevation",
+                    "detail"
+                  ],
+                  "maxLength": 32
+                },
+                "anchor": {
+                  "$ref": "#/$defs/anchor"
+                },
+                "paper_mm": {
+                  "$ref": "#/$defs/p2"
+                },
+                "offset_mm": {
+                  "$ref": "#/$defs/p2"
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 4
+                },
+                "ref": {
+                  "type": "string",
+                  "maxLength": 12
+                },
+                "direction_deg": {
+                  "type": "number",
+                  "description": "Arrow direction on paper: 0 right, 90 down"
+                },
+                "view_scene": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "(0.4) The scene of the view this marker points to; the executor writes its view number or wall letter and its sheet number"
+                }
+              }
+            },
+            "maxItems": 200
+          },
+          "north_arrow": {
+            "type": "object",
+            "required": [
+              "position_mm"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "position_mm": {
+                "$ref": "#/$defs/p2"
+              },
+              "rotation_deg": {
+                "type": "number"
+              }
+            }
+          },
+          "scale_bar": {
+            "type": "object",
+            "required": [
+              "position_mm",
+              "scale",
+              "length_mm"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "position_mm": {
+                "$ref": "#/$defs/p2"
+              },
+              "scale": {
+                "$ref": "#/$defs/scale"
+              },
+              "length_mm": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Real length the bar represents"
+              },
+              "divisions": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              }
+            }
+          },
+          "tables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "position_mm",
+                "columns_mm",
+                "headers",
+                "rows"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "position_mm": {
+                  "$ref": "#/$defs/p2"
+                },
+                "columns_mm": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "items": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  }
+                },
+                "headers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "maxItems": 12
+                },
+                "rows": {
+                  "type": "array",
+                  "maxItems": 60,
+                  "items": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "maxItems": 12
+                  }
+                },
+                "row_height_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "size_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "maxItems": 20
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "text"
+              ],
+              "additionalProperties": false,
+              "description": "Paper label at position_mm, or a label tied to a model point (anchor) placed at offset_mm from it, with an optional leader.",
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "position_mm": {
+                  "$ref": "#/$defs/p2"
+                },
+                "anchor": {
+                  "$ref": "#/$defs/anchor"
+                },
+                "offset_mm": {
+                  "$ref": "#/$defs/p2"
+                },
+                "leader": {
+                  "type": "boolean"
+                },
+                "bold": {
+                  "type": "boolean"
+                },
+                "width_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "size_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
+            },
+            "maxItems": 500
+          },
+          "visibility": {
+            "$ref": "#/$defs/visibility"
+          }
+        }
+      },
+      "maxItems": 100
+    },
+    "visibility": {
+      "$ref": "#/$defs/visibility"
+    }
+  }
+}

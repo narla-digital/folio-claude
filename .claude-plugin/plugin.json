@@ -1,0 +1,20 @@
+{
+  "name": "narla-folio",
+  "displayName": "Folio",
+  "version": "1.3.12",
+  "description": "Plan and build SketchUp drawing sets with Claude. Works with the Folio extension for SketchUp: Claude reads a summary of the open model, writes a drawing plan, and Folio builds the LayOut set and PDF on your computer.",
+  "author": {
+    "name": "Narla Digital",
+    "email": "contact@narla.digital",
+    "url": "https://www.narla.digital"
+  },
+  "homepage": "https://www.narla.digital/en/folio",
+  "license": "MIT",
+  "keywords": ["SketchUp", "LayOut", "construction drawings", "joinery", "Folio"],
+  "mcpServers": {
+    "folio": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/server/index.js"]
+    }
+  }
+}
